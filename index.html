@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kiring</title>
+<meta name="description" content="Kiring: Windows uchun mini ilovalar doʻkoni">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<style>
+:root{--bg:#faf8f4;--fg:#1c1b19;--muted:#6b665e;--accent:#2546f0;--on-accent:#fff;--card:#fff;--line:#e4dfd6;--warn:#fff4d6;--tint:#e9edff}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0f14;--fg:#eceae4;--muted:#9a968d;--accent:#5b7cfa;--on-accent:#0d0f14;--card:#161922;--line:#262a35;--warn:#2b2412;--tint:#1c2240}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,"Segoe UI",Roboto,sans-serif}
+main{width:100%;max-width:520px}
+h1{margin:0 0 8px;font-size:2rem;line-height:1.2}
+p{margin:0 0 16px}
+.muted{color:var(--muted);font-size:.9rem}
+.logo{width:72px;height:72px;border-radius:18px;display:block;margin-bottom:20px}
+.btn{display:inline-block;padding:12px 22px;border-radius:10px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;text-decoration:none;border:0;cursor:pointer}
+.btn[aria-disabled="true"]{opacity:.5;pointer-events:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+.head{display:flex;gap:16px;align-items:center;margin-bottom:12px}
+.head h1{margin:0}
+.icon{flex:none;width:72px;height:72px;border-radius:18px;background:var(--tint);color:var(--accent);display:grid;place-items:center;font-size:2rem;font-weight:700;overflow:hidden}
+.icon img{width:100%;height:100%;object-fit:cover;display:block}
+.brand{display:flex;align-items:center;gap:8px;margin-bottom:16px;color:var(--fg);text-decoration:none;font-weight:700}
+.brand img{width:28px;height:28px;border-radius:7px}
+.notice{background:var(--warn);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+a{color:var(--accent)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+
+  <!-- ASOSIY SAHIFA: faqat yuklab olish -->
+  <section id="home" hidden>
+    <img class="logo" src="/logo.svg" alt="Kiring logotipi">
+    <h1>Kiring</h1>
+    <p>Windows uchun mini ilovalar doʻkoni. Ilovani tanlang va bir bosishda oʻrnating.</p>
+    <div id="need-app" class="notice" hidden>
+      Dastur topilmadi. Avval Kiring’ni yuklab oling va bir marta oching, soʻng mini ilova sahifasidagi tugmani qayta bosing.
+    </div>
+    <p><a id="download" class="btn" href="#">Windows uchun yuklab olish</a></p>
+    <p class="muted">Windows 10 va 11 uchun.</p>
+    <p class="muted">Birinchi ochilganda Windows yoki antivirus ogohlantirsa, “Baribir ishga tushirish” yoki “Allow” ni bosing. Dastur yangi va hali raqamli imzolanmagan.</p>
+  </section>
+
+  <!-- MINI ILOVA SAHIFASI (subdomen) -->
+  <section id="app" hidden>
+    <a class="brand" id="brand" href="#"><img src="/logo.svg" alt="">Kiring</a>
+    <div class="card">
+      <div class="head">
+        <div class="icon" id="app-icon" hidden></div>
+        <h1 id="app-name">…</h1>
+      </div>
+      <p id="app-desc" class="muted"></p>
+      <p id="app-source" class="muted"></p>
+      <p id="app-actions" hidden>
+        <button id="open" class="btn" type="button">Dasturda ochish</button>
+      </p>
+      <p id="app-msg" class="muted" hidden></p>
+    </div>
+    <p class="muted">Dastur yoʻqmi? <a id="to-download" href="#">Avval yuklab oling</a>.</p>
+  </section>
+
+</main>
+
+<script>
+// ---- SOZLAMALAR ----
+const ROOT = "kiring.uz";        // asosiy domen
+const DOWNLOAD_URL = "";         // masalan: "https://github.com/EGASI/REPO/releases/latest"
+const PROTOCOL = "kiringapp";    // dasturdagi havola turi
+const STORE_TOPIC = "mini-app-host-store";
+const RESERVED = ["www", "api", "admin"];
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+
+function mainUrl(withNotice) {
+  const h = location.hostname.toLowerCase();
+  const base = h === ROOT || h.endsWith("." + ROOT) ? "https://" + ROOT + "/" : location.origin + location.pathname;
+  return base + (withNotice ? "?from=app" : "");
+}
+
+// Subdomendan mini ilova nomini oladi (sinash uchun ?app=nomi ham ishlaydi)
+function getSlug() {
+  const q = params.get("app");
+  if (q && /^[a-z0-9][a-z0-9._-]{0,99}$/i.test(q)) return q.toLowerCase();
+  const h = location.hostname.toLowerCase();
+  if (h.endsWith("." + ROOT)) {
+    const s = h.slice(0, -(ROOT.length + 1));
+    if (/^[a-z0-9-]{1,63}$/.test(s) && !RESERVED.includes(s)) return s;
+  }
+  return null;
+}
+
+function setDownload(a) {
+  if (DOWNLOAD_URL) {
+    a.href = DOWNLOAD_URL;
+  } else {
+    a.removeAttribute("href");
+    a.setAttribute("aria-disabled", "true");
+    a.textContent = "Yuklab olish havolasi tez orada";
+  }
+}
+
+async function findRepo(slug) {
+  const q = encodeURIComponent(slug + " in:name topic:" + STORE_TOPIC);
+  const r = await fetch("https://api.github.com/search/repositories?q=" + q + "&sort=stars&per_page=30");
+  if (!r.ok) throw new Error("github");
+  const j = await r.json();
+  return (j.items || []).find((x) => x.name.toLowerCase() === slug) || null;
+}
+
+async function readManifest(repo) {
+  try {
+    const r = await fetch("https://raw.githubusercontent.com/" + repo.full_name + "/" + repo.default_branch + "/kiring.json");
+    return r.ok ? await r.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// kiring.json dagi "icon" yo'lidan rasm havolasi (faqat repo ichidagi oddiy yo'l)
+function iconUrl(repo, icon) {
+  if (typeof icon !== "string" || !icon || icon.length > 200) return null;
+  if (!/^[A-Za-z0-9._\/-]+$/.test(icon) || icon.split("/").some((s) => !s || s === "." || s === "..")) return null;
+  const url = "https://raw.githubusercontent.com/" + repo.full_name + "/" + repo.default_branch + "/" + icon;
+  return /\.svg$/i.test(icon) ? url + "?sanitize=true" : url;
+}
+
+// Logotip bo'lsa rasm, bo'lmasa (yoki yuklanmasa) bosh harf
+function showIcon(name, url) {
+  const box = $("app-icon");
+  const letter = () => { box.textContent = (name.trim()[0] || "?").toUpperCase(); };
+  box.hidden = false;
+  box.textContent = "";
+  if (!url) return letter();
+  const img = document.createElement("img");
+  img.alt = "";
+  img.referrerPolicy = "no-referrer";
+  img.onerror = letter;
+  img.src = url;
+  box.appendChild(img);
+}
+
+// Dasturda ochishga urinadi. Brauzer ochilganini aytmaydi, shuning uchun oyna fokusini yoʻqotishiga qaraymiz.
+function openInApp(fullName) {
+  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(fullName)) return;
+  let left = false;
+  window.addEventListener("blur", () => { left = true; }, { once: true });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) left = true; }, { once: true });
+  location.href = PROTOCOL + "://open/" + fullName;
+  setTimeout(() => { if (!left) location.href = mainUrl(true); }, 3000);
+}
+
+async function showApp(slug) {
+  $("app").hidden = false;
+  $("to-download").href = mainUrl(true);
+  $("brand").href = mainUrl(false);
+  $("app-name").textContent = slug;
+  $("app-msg").hidden = false;
+  $("app-msg").textContent = "Yuklanmoqda…";
+  try {
+    const repo = await findRepo(slug);
+    if (!repo) {
+      $("app-name").textContent = "Mini ilova topilmadi";
+      $("app-msg").textContent = "Bunday mini ilova doʻkonda yoʻq.";
+      return;
+    }
+    const m = (await readManifest(repo)) || {};
+    const name = m.name || repo.name;
+    document.title = name + " — Kiring";
+    $("app-name").textContent = name;
+    $("app-desc").textContent = m.description || repo.description || "";
+    $("app-source").textContent = "Manba: github.com/" + repo.full_name;
+    showIcon(name, iconUrl(repo, m.icon));
+    $("app-msg").hidden = true;
+    $("app-actions").hidden = false;
+    $("open").addEventListener("click", () => openInApp(repo.full_name));
+  } catch (e) {
+    $("app-name").textContent = "Yuklab boʻlmadi";
+    $("app-msg").textContent = "Ma’lumotni olib boʻlmadi. Birozdan soʻng qayta urinib koʻring.";
+  }
+}
+
+const slug = getSlug();
+if (slug) {
+  showApp(slug);
+} else {
+  $("home").hidden = false;
+  setDownload($("download"));
+  if (params.get("from") === "app") $("need-app").hidden = false;
+}
+</script>
+</body>
+</html>
