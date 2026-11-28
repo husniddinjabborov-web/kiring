@@ -27,6 +27,10 @@ p{margin:0 0 16px}
 .brand img{width:28px;height:28px;border-radius:7px}
 .notice{background:var(--warn);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px}
 a{color:var(--accent)}
+.list{list-style:none;margin:0 0 8px;padding:0}
+.list li{padding:10px 0;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.list a{font-weight:600;word-break:break-all}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -56,6 +60,8 @@ a{color:var(--accent)}
       </div>
       <p id="app-desc" class="muted"></p>
       <p id="app-source" class="muted"></p>
+      <p id="app-linkrow" class="muted" hidden>Aniq havola: <a id="app-link" href="#"></a></p>
+      <ul id="choose" class="list" hidden></ul>
       <p id="app-actions" hidden>
         <button id="open" class="btn" type="button">Dasturda ochish</button>
       </p>
@@ -83,16 +89,39 @@ function mainUrl(withNotice) {
   return base + (withNotice ? "?from=app" : "");
 }
 
-// Subdomendan mini ilova nomini oladi (sinash uchun ?app=nomi ham ishlaydi)
-function getSlug() {
+// Havoladan mini ilova manzilini oladi:
+//   egasi--repo.kiring.uz  ->  { owner, repo }  (aniq, har doim bitta ilova)
+//   repo.kiring.uz         ->  { repo }         (qisqa; nom takrorlansa, ro'yxat chiqadi)
+//   ?app=egasi/repo yoki ?app=repo  (sinash uchun, hamda "_" va "." li nomlar uchun)
+// GitHub foydalanuvchi nomida ketma-ket ikkita chiziqcha bo'lmaydi, shuning uchun "--" aniq chegara.
+function getTarget() {
   const q = params.get("app");
-  if (q && /^[a-z0-9][a-z0-9._-]{0,99}$/i.test(q)) return q.toLowerCase();
+  if (q) {
+    const m = q.toLowerCase().match(/^([a-z0-9._-]+)(?:\/([a-z0-9._-]+))?$/);
+    const bad = (x) => !x || x === "." || x === "..";
+    if (m && !bad(m[1]) && !(m[2] !== undefined && bad(m[2]))) return m[2] ? { owner: m[1], repo: m[2] } : { repo: m[1] };
+  }
   const h = location.hostname.toLowerCase();
   if (h.endsWith("." + ROOT)) {
     const s = h.slice(0, -(ROOT.length + 1));
-    if (/^[a-z0-9-]{1,63}$/.test(s) && !RESERVED.includes(s)) return s;
+    if (!/^[a-z0-9-]{1,63}$/.test(s) || RESERVED.includes(s)) return null;
+    const i = s.indexOf("--");
+    if (i > 0 && i + 2 < s.length) return { owner: s.slice(0, i), repo: s.slice(i + 2) };
+    return { repo: s };
   }
   return null;
+}
+
+// Mini ilovaning aniq havolasi: egasi--repo.kiring.uz (sig'masa yoki mumkin bo'lmasa, ?app=egasi/repo)
+function appUrl(fullName) {
+  const [owner, repo] = fullName.toLowerCase().split("/");
+  const h = location.hostname.toLowerCase();
+  const onRoot = h === ROOT || h.endsWith("." + ROOT);
+  const label = owner + "--" + repo;
+  if (onRoot && /^[a-z0-9-]+$/.test(owner + repo) && label.length <= 63 && !label.endsWith("-")) {
+    return "https://" + label + "." + ROOT + "/";
+  }
+  return (onRoot ? "https://" + ROOT + "/" : location.origin + location.pathname) + "?app=" + fullName;
 }
 
 function setDownload(a) {
@@ -105,12 +134,22 @@ function setDownload(a) {
   }
 }
 
-async function findRepo(slug) {
-  const q = encodeURIComponent(slug + " in:name topic:" + STORE_TOPIC);
-  const r = await fetch("https://api.github.com/search/repositories?q=" + q + "&sort=stars&per_page=30");
+async function ghJson(url) {
+  const r = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
+  if (r.status === 404) return null;
   if (!r.ok) throw new Error("github");
-  const j = await r.json();
-  return (j.items || []).find((x) => x.name.toLowerCase() === slug) || null;
+  return r.json();
+}
+
+// Do'konga nashr qilingan mos repolar ro'yxati: aniq manzilda 0 yoki 1 ta, qisqa nomda 0, 1 yoki bir nechta
+async function lookup(t) {
+  if (t.owner) {
+    const r = await ghJson("https://api.github.com/repos/" + encodeURIComponent(t.owner) + "/" + encodeURIComponent(t.repo));
+    return r && !r.private && (r.topics || []).includes(STORE_TOPIC) ? [r] : [];
+  }
+  const q = encodeURIComponent(t.repo + " in:name topic:" + STORE_TOPIC);
+  const j = await ghJson("https://api.github.com/search/repositories?q=" + q + "&sort=stars&per_page=30");
+  return ((j && j.items) || []).filter((x) => x.name.toLowerCase() === t.repo);
 }
 
 async function readManifest(repo) {
@@ -145,7 +184,7 @@ function showIcon(name, url) {
   box.appendChild(img);
 }
 
-// Dasturda ochishga urinadi. Brauzer ochilganini aytmaydi, shuning uchun oyna fokusini yoʻqotishiga qaraymiz.
+// Dasturda ochishga urinadi. Brauzer ochilganini aytmaydi, shuning uchun oyna fokusini yo'qotishiga qaraymiz.
 function openInApp(fullName) {
   if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(fullName)) return;
   let left = false;
@@ -155,39 +194,70 @@ function openInApp(fullName) {
   setTimeout(() => { if (!left) location.href = mainUrl(true); }, 3000);
 }
 
-async function showApp(slug) {
+// Bir nechta repo bir xil nomda: har biri uchun aniq havola bilan ro'yxat
+function showChoice(list, name) {
+  $("app-name").textContent = "Bir nechta mini ilova topildi";
+  $("app-msg").hidden = false;
+  $("app-msg").textContent = "“" + name + "” nomli " + list.length + " ta mini ilova bor. Keraklisini tanlang:";
+  const ul = $("choose");
+  ul.textContent = "";
+  for (const r of list) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = appUrl(r.full_name);
+    a.textContent = r.full_name;
+    const d = document.createElement("div");
+    d.className = "muted";
+    d.textContent = "★ " + (r.stargazers_count || 0) + (r.description ? " · " + r.description : "");
+    li.append(a, d);
+    ul.appendChild(li);
+  }
+  ul.hidden = false;
+}
+
+async function showApp(repo) {
+  const m = (await readManifest(repo)) || {};
+  const name = m.name || repo.name;
+  document.title = name + " — Kiring";
+  $("app-name").textContent = name;
+  $("app-desc").textContent = m.description || repo.description || "";
+  $("app-source").textContent = "Manba: github.com/" + repo.full_name;
+  const link = appUrl(repo.full_name);
+  $("app-link").href = link;
+  $("app-link").textContent = link.replace(/^https:\/\//, "");
+  $("app-linkrow").hidden = false;
+  showIcon(name, iconUrl(repo, m.icon));
+  $("app-msg").hidden = true;
+  $("app-actions").hidden = false;
+  $("open").addEventListener("click", () => openInApp(repo.full_name));
+}
+
+async function showTarget(t) {
   $("app").hidden = false;
   $("to-download").href = mainUrl(true);
   $("brand").href = mainUrl(false);
-  $("app-name").textContent = slug;
+  $("app-name").textContent = t.repo;
   $("app-msg").hidden = false;
   $("app-msg").textContent = "Yuklanmoqda…";
   try {
-    const repo = await findRepo(slug);
-    if (!repo) {
+    const found = await lookup(t);
+    if (!found.length) {
       $("app-name").textContent = "Mini ilova topilmadi";
       $("app-msg").textContent = "Bunday mini ilova doʻkonda yoʻq.";
-      return;
+    } else if (found.length > 1) {
+      showChoice(found, t.repo);
+    } else {
+      await showApp(found[0]);
     }
-    const m = (await readManifest(repo)) || {};
-    const name = m.name || repo.name;
-    document.title = name + " — Kiring";
-    $("app-name").textContent = name;
-    $("app-desc").textContent = m.description || repo.description || "";
-    $("app-source").textContent = "Manba: github.com/" + repo.full_name;
-    showIcon(name, iconUrl(repo, m.icon));
-    $("app-msg").hidden = true;
-    $("app-actions").hidden = false;
-    $("open").addEventListener("click", () => openInApp(repo.full_name));
   } catch (e) {
     $("app-name").textContent = "Yuklab boʻlmadi";
     $("app-msg").textContent = "Ma’lumotni olib boʻlmadi. Birozdan soʻng qayta urinib koʻring.";
   }
 }
 
-const slug = getSlug();
-if (slug) {
-  showApp(slug);
+const target = getTarget();
+if (target) {
+  showTarget(target);
 } else {
   $("home").hidden = false;
   setDownload($("download"));
