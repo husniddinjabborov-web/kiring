@@ -4,7 +4,7 @@
 //   2-qadam  { step: "finish", repo, slug, nonce }  -> { ok: true, slug, url }
 import { randomBytes } from "node:crypto";
 import {
-  sqlClient, slugProblem, parseRepo, repoByName, holderValid, forgetValidity, hasTopic, tsOf, send,
+  sqlClient, slugProblem, parseRepo, repoByName, holderValid, forgetValidity, hasTopic, tsOf, send, fail,
   VERIFY_PREFIX, MAX_LINKS_PER_OWNER, CHANGE_COOLDOWN_MS, NONCE_TTL_MS, MAX_ACTIVE_NONCES, verifyDelayMs,
 } from "./_lib.js";
 
@@ -27,7 +27,7 @@ export default async function handler(req, res) {
     if (b.step === "finish") return await finish(res, gh, slug, String(b.nonce ?? ""));
     return send(res, 400, { error: "step" });
   } catch (e) {
-    return send(res, 503, { error: "unavailable" });
+    return fail(res, e);
   }
 }
 

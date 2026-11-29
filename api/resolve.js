@@ -1,5 +1,5 @@
 // GET /api/resolve?slug=nom  ->  { repo: "egasi/repo" } yoki 404. nom.kiring.uz sahifasi shuni ishlatadi.
-import { sqlClient, slugProblem, repoById, hasTopic, STORE_TOPIC, send } from "./_lib.js";
+import { sqlClient, slugProblem, repoById, hasTopic, STORE_TOPIC, send, fail } from "./_lib.js";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") return send(res, 405, { error: "method" });
@@ -26,6 +26,6 @@ export default async function handler(req, res) {
     }
     return send(res, 200, { repo: r.full_name || row.repo }, "public, s-maxage=60, stale-while-revalidate=300");
   } catch (e) {
-    return send(res, 503, { error: "unavailable" });
+    return fail(res, e);
   }
 }

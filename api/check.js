@@ -1,5 +1,5 @@
 // GET /api/check?slug=nom&repo=egasi/repo  ->  { ok: true } yoki { ok: false, reason: "format" | "reserved" | "taken" }
-import { sqlClient, slugProblem, holderValid, send } from "./_lib.js";
+import { sqlClient, slugProblem, holderValid, send, fail } from "./_lib.js";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") return send(res, 405, { error: "method" });
@@ -19,6 +19,6 @@ export default async function handler(req, res) {
     if (!(await holderValid(row))) return send(res, 200, { ok: true });
     return send(res, 200, { ok: false, reason: "taken" });
   } catch (e) {
-    return send(res, 503, { error: "unavailable" });
+    return fail(res, e);
   }
 }

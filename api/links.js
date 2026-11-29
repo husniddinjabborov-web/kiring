@@ -1,5 +1,5 @@
 // GET /api/links?repos=egasi/repo,egasi/boshqa  ->  { links: { "egasi/repo": "nom" } }  (dasturda havolani ko'rsatish uchun)
-import { sqlClient, parseRepo, send } from "./_lib.js";
+import { sqlClient, parseRepo, send, fail } from "./_lib.js";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") return send(res, 405, { error: "method" });
@@ -19,6 +19,6 @@ export default async function handler(req, res) {
     for (const r of rows) links[String(r.repo).toLowerCase()] = r.slug;
     return send(res, 200, { links }, "public, s-maxage=30, stale-while-revalidate=120");
   } catch (e) {
-    return send(res, 503, { error: "unavailable" });
+    return fail(res, e);
   }
 }

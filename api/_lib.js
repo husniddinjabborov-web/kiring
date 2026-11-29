@@ -20,13 +20,45 @@ export const RESERVED = new Set([
 
 // ---------- Baza ----------
 let _sql = null;
+
+/** Baza manzili: avval DATABASE_URL, bo'lmasa Vercel Neon qo'shgan boshqa nomdagi (masalan POSTGRES_URL yoki STORAGE_URL) postgres manzili */
+export function databaseUrl() {
+  const env = process.env;
+  if (env.DATABASE_URL) return env.DATABASE_URL;
+  const names = Object.keys(env).filter((k) => /^postgres(ql)?:\/\//i.test(env[k] || ""));
+  const rank = (k) => (/UNPOOLED|NON_POOLING|NO_SSL/i.test(k) ? 1 : 0);
+  names.sort((a, b) => rank(a) - rank(b));
+  return names.length ? env[names[0]] : "";
+}
+
 export function sqlClient() {
-  if (!_sql) _sql = neon(process.env.DATABASE_URL);
+  if (!_sql) {
+    const url = databaseUrl();
+    if (!url) throw new Error("no_database_url");
+    _sql = neon(url);
+  }
   return _sql;
 }
 /** Sinov uchun: boshqa baza ulagichini qo'yish */
 export function setSql(fn) {
   _sql = fn;
+}
+
+/** Xatoning xavfsiz (sirsiz) qisqa sababi: brauzerda ko'rinadi va nosozlikni topishga yordam beradi */
+export function hintOf(e) {
+  const msg = String((e && e.message) || "");
+  if (msg === "no_database_url") return "no_database_url";
+  if (e && e.code === "42P01") return "no_tables";
+  if ((e && e.code === "28P01") || /password authentication/i.test(msg)) return "db_auth";
+  if (/^github/i.test(msg)) return "github";
+  if (/fetch failed|ENOTFOUND|ECONN|timeout|abort/i.test(msg)) return "connection";
+  return "error";
+}
+
+/** Server xatosi: Vercel Logs'ga yozadi va 503 qaytaradi */
+export function fail(res, e) {
+  console.error("[kiring-api]", (e && e.code) || "", (e && e.message) || e);
+  return send(res, 503, { error: "unavailable", hint: hintOf(e) });
 }
 
 // ---------- Tekshiruvlar ----------
