@@ -55,7 +55,6 @@ a{color:var(--accent)}
         <h1 id="app-name">…</h1>
       </div>
       <p id="app-desc" class="muted"></p>
-      <p id="app-source" class="muted"></p>
       <p id="app-linkrow" class="muted" hidden>Aniq havola: <a id="app-link" href="#"></a></p>
       <p id="app-actions" hidden>
         <button id="open" class="btn" type="button">Dasturda ochish</button>
@@ -204,7 +203,6 @@ async function showApp(repo) {
   document.title = name + " — Kiring";
   $("app-name").textContent = name;
   $("app-desc").textContent = m.description || repo.description || "";
-  $("app-source").textContent = "Manba: github.com/" + repo.full_name;
   const link = appUrl(repo.full_name, slug);
   $("app-link").href = link;
   $("app-link").textContent = link.replace(/^https:\/\//, "");
